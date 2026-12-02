@@ -1,18 +1,20 @@
 import test from 'node:test';
+import { createHash } from "node:crypto";
 import assert from 'node:assert/strict';
-import { mkdtemp, cp, rm, readFile, readdir } from 'node:fs/promises';
+import { mkdtemp, cp, rm, readFile, readdir, access, mkdir, writeFile, chmod } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { root } from '../scripts/build.mjs';
 import { startServer } from '../scripts/dev.mjs';
 import { newNote } from '../scripts/content.mjs';
+import { savePrivatePassword } from '../src/private-auth.mjs';
 
 test('HTTP flow: read, new draft, preview, save, publish locally, delete, and reject foreign writes',async t=>{
   const folder=await mkdtemp(path.join(os.tmpdir(),'portfolio-http-'));
   t.after(()=>rm(folder,{recursive:true,force:true}));
   for(const dir of ['src','content'])await cp(path.join(root,dir),path.join(folder,dir),{recursive:true});
   const port=44567,origin=`http://127.0.0.1:${port}`;
-  const server=await startServer({projectRoot:folder,port});
+  const server=await startServer({projectRoot:folder,port,privatePassword:null,privateId:'owner'});
   t.after(()=>{server.closeAllConnections();return new Promise(resolve=>server.close(resolve));});
   const get=route=>fetch(origin+route);
   assert.equal((await get('/')).status,200);
@@ -35,7 +37,95 @@ test('HTTP flow: read, new draft, preview, save, publish locally, delete, and re
   assert.equal((await post('delete',input)).status,200);
   assert.equal((await get('/notes/http-sample/')).status,404);
   assert.equal((await readdir(path.join(folder,'.trash'))).length,2);
-  assert(!(await readdir(path.join(folder,'dist'))).some(f=>f.startsWith('studio')));
+  await assert.rejects(access(path.join(folder,'dist')),{code:'ENOENT'});
   assert.equal((await post('save',{kind:'notes',slug:'../outside',raw})).status,400);
   assert.match(await readFile(path.join(folder,'content/notes/object-lifetime.md'),'utf8'),/캐시를 넣는 코드/);
+});
+
+test('Private preview is loopback-only, authenticates the index and documents, and preserves inline interactivity',async t=>{
+  const folder=await mkdtemp(path.join(os.tmpdir(),'notebook-private-http-'));
+  t.after(()=>rm(folder,{recursive:true,force:true}));
+  for(const dir of ['src','content'])await cp(path.join(root,dir),path.join(folder,dir),{recursive:true});
+  const privateFolder=path.join(folder,'_private','interview');
+  await mkdir(privateFolder,{recursive:true});
+  const js='document.title="local interview";';
+  await writeFile(path.join(privateFolder,'interview.html'),`<h1>PRIVATE_CONTENT_MARKER</h1><script>${js}</script>`);
+  await writeFile(path.join(privateFolder,'not-allowed.html'),'ANOTHER_PRIVATE_FILE');
+  const port=44568,origin=`http://127.0.0.1:${port}`,privatePassword='test-only-private-password-long';
+  const privateConfig=path.join(folder,'config','private-auth.json');
+  const config={projectRoot:folder,port,privateConfig,privatePassword:null,privateId:'owner'};
+  let server=await startServer(config);
+  const stop=()=>{server.closeAllConnections();return new Promise(resolve=>server.close(resolve));};
+  t.after(()=>{if(server.listening)return stop();});
+  assert.equal(server.address().address,'127.0.0.1');
+  const headers={Authorization:'Basic '+Buffer.from('owner:'+privatePassword).toString('base64')};
+  const get=(route,init)=>fetch(origin+route,init);
+  const home=await (await get('/')).text();
+  const assertPrivateLast=(html,active='')=>{
+    for(const label of ['주 메뉴','모바일 메뉴']){
+      const nav=new RegExp(`<nav[^>]*aria-label="${label}">([\\s\\S]*?)</nav>`).exec(html)?.[1];
+      assert.ok(nav,label);
+      assert.ok(nav.endsWith(`<a href="/private/"${active}>Private</a>`),label);
+    }
+  };
+  assertPrivateLast(home);
+  assertPrivateLast(await (await get('/missing/')).text());
+  const unconfigured=await get('/private/interview.html');
+  assert.equal(unconfigured.status,503);
+  assert.doesNotMatch(await unconfigured.text(),/PRIVATE_CONTENT_MARKER/);
+  await savePrivatePassword(privateConfig,privatePassword);
+  assert.doesNotMatch(await readFile(privateConfig,'utf8'),new RegExp(privatePassword));
+  for(const route of ['/private/','/private/interview.html','/private/company.html']){
+    const locked=await get(route);
+    assert.equal(locked.status,401);
+    assert.match(locked.headers.get('www-authenticate'),/^Basic /);
+    assert.doesNotMatch(await locked.text(),/PRIVATE_CONTENT_MARKER|면접 준비 자료/);
+  }
+  assert.equal((await get('/private/',{headers:{Authorization:'Basic bad'}})).status,401);
+  assert.equal((await get('/private/',{headers:{...headers,'Sec-Fetch-Site':'cross-site'}})).status,403);
+  const index=await get('/private/',{headers});
+  const indexHtml=await index.text();
+  assert.match(indexHtml,/href="\/private\/interview.html"/);
+  assertPrivateLast(indexHtml,' aria-current="page"');
+  const doc=await get('/private/interview.html',{headers});
+  assert.equal(doc.status,200);
+  assert.equal(doc.headers.get('cache-control'),'no-store');
+  assert.equal(doc.headers.get('x-robots-tag'),'noindex, nofollow');
+  assert.match(doc.headers.get('content-security-policy'),new RegExp("script-src 'self' 'sha256-"+createHash('sha256').update(js).digest('base64').replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+"'"));
+  assert.match(await doc.text(),/PRIVATE_CONTENT_MARKER/);
+  assert.equal((await get('/private/interview.html',{method:'POST',headers})).status,405);
+  for(const route of ['/private/not-allowed.html','/_private/interview/interview.html','/private/%2e%2e/_private/interview/interview.html'])
+    assert.equal((await get(route,{headers})).status,404);
+  await stop();
+  server=await startServer(config);
+  assert.equal((await get('/private/interview.html',{headers})).status,200);
+  const nextPassword='replacement-test-private-password';
+  await savePrivatePassword(privateConfig,nextPassword);
+  assert.equal((await get('/private/interview.html',{headers})).status,401);
+  const nextHeaders={Authorization:'Basic '+Buffer.from('owner:'+nextPassword).toString('base64')};
+  assert.equal((await get('/private/interview.html',{headers:nextHeaders})).status,200);
+  await stop();
+  await assert.rejects(startServer({...config,privatePassword:''}),/12자 이상/);
+  await assert.rejects(startServer({...config,privateId:'invalid:id'}),/PRIVATE_ID/);
+  const privateId='custom-test-id';
+  const auth=(id,password)=>({Authorization:'Basic '+Buffer.from(id+':'+password).toString('base64')});
+  server=await startServer({...config,privateId});
+  assert.equal((await get('/private/interview.html',{headers:nextHeaders})).status,401);
+  assert.equal((await get('/private/interview.html',{headers:auth(privateId,nextPassword)})).status,200);
+  await stop();
+  const envPassword='temporary-env-only-password';
+  server=await startServer({...config,privatePassword:envPassword,privateId});
+  const envHeaders=auth(privateId,envPassword);
+  assert.equal((await get('/private/interview.html')).status,401);
+  assert.equal((await get('/private/interview.html',{headers:auth('owner',envPassword)})).status,401);
+  assert.equal((await get('/private/interview.html',{headers:auth(privateId,nextPassword)})).status,401);
+  const envDoc=await get('/private/interview.html',{headers:envHeaders});
+  assert.equal(envDoc.status,200);
+  assert.doesNotMatch(await envDoc.text(),new RegExp(envPassword));
+  await chmod(privateConfig,0o644);
+  assert.equal((await get('/private/interview.html',{headers:envHeaders})).status,200);
+  await stop();
+  server=await startServer(config);
+  assert.equal((await get('/private/interview.html',{headers:nextHeaders})).status,503);
+  await assert.rejects(access(path.join(folder,'dist')),{code:'ENOENT'});
 });

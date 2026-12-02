@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, cp, rm, readFile, stat, writeFile, realpath } from 'node:fs/promises';
+import { mkdtemp, cp, rm, readFile, stat, writeFile, realpath, mkdir, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { execFile } from 'node:child_process';
@@ -68,4 +68,20 @@ test('Local preview keeps root 404 navigation while feeds retain the renamed pro
   assert.match(html, /href="\/style.css"/);
   assert.match(html, /href="\/">홈으로 돌아가기/);
   assert.match(await readFile(path.join(folder, 'dist/feed.xml'), 'utf8'), /https:\/\/jade-builds.github.io\/blogs\/notes\//);
+});
+
+test('Public Pages output does not contain the Private menu, route or source even when fixture documents exist',async t=>{
+  const folder=await fixture(t);
+  const privateFolder=path.join(folder,'_private','interview');
+  await mkdir(privateFolder,{recursive:true});
+  await writeFile(path.join(privateFolder,'interview.html'),'TEST_PRIVATE_DOCUMENT_NEVER_SHIP');
+  await build({projectRoot:folder});
+  const dist=path.join(folder,'dist');
+  for(const entry of await readdir(dist,{recursive:true,withFileTypes:true})){
+    assert(!['private','_private','interview.html','company.html'].includes(entry.name));
+    if(entry.isFile()&&/\.(html|xml|js|json|txt)$/i.test(entry.name)){
+      const text=await readFile(path.join(entry.parentPath,entry.name),'utf8');
+      assert.doesNotMatch(text,/TEST_PRIVATE_DOCUMENT_NEVER_SHIP|href="\/private\//);
+    }
+  }
 });

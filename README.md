@@ -63,6 +63,25 @@ draft: true
 
 문단, ##~#### 제목, 목록, 링크, 굵게, 인용, 표, 코드 블록을 지원합니다. 원시 HTML/이미지/MDX는 지원하지 않습니다. `draft: true`인 파일은 빌드되지 않습니다. 공개 대상으로 검토한 뒤 false로 바꿉니다. 로컬 에디터는 수정 전 원문을 `.trash/`에 보관하며 삭제도 이동으로 처리합니다. 마지막 공개 사례의 삭제는 홈 유지를 위해 제한합니다. 파일 편집기의 직접 삭제는 Git으로 관리하세요.
 
+## 로컬 전용 Private 메뉴
+
+`npm run dev`를 실행하고 http://127.0.0.1:4321/ 의 마지막 메뉴 **Private**에서 로그인합니다. 사용자 이름은 `PRIVATE_ID` (미설정 시 `owner`)입니다. `PRIVATE_ID`는 영문·숫자·점·밑줄·하이픈 1~64자를 허용합니다. 로컬 실행 시 `PRIVATE_PW` 환경변수를 지정하면 저장된 비밀번호보다 우선합니다. GitHub Actions에 등록한 Secret은 로컬에 동기화되지 않습니다.
+
+현재 zsh 터미널에서 비밀번호를 화면과 셸 히스토리에 남기지 않고 지정하려면:
+
+```zsh
+read -rs 'PRIVATE_PW?Private 비밀번호(12자 이상): ' && PRIVATE_ID=local-user PRIVATE_PW="$PRIVATE_PW" npm run dev
+unset PRIVATE_PW
+```
+
+`PRIVATE_PW` 없이 실행할 경우에는 `npm run private:password`를 한 번 실행해 비밀번호를 두 번 입력합니다. 입력은 터미널에 표시되지 않습니다. 저장된 비밀번호와 별개로 사용자 이름만 바꾸려면 `PRIVATE_ID=local-user npm run dev`를 사용합니다.
+
+비밀번호는 원문 대신 사용자 홈의 `~/.config/jade-notebook/private-auth.json`에 소금값과 함께 scrypt 검증값으로 저장됩니다(파일 권한 0600). 서버를 재시작해도 유지되며, 변경은 같은 명령을 다시 실행하면 즉시 적용됩니다. 브라우저가 이전 로그인 정보를 기억하면 새 비공개 창에서 다시 접속하세요.
+
+- 자료는 Git에서 제외되는 `_private/interview/interview.html`, `_private/interview/company.html`에 넣습니다. 두 HTML 사이 링크에는 이 상대 파일명을 사용합니다.
+- 개발 서버는 이 Mac의 루프백 주소에서만 열립니다. 메뉴와 자료 URL 모두 공개 `dist/`에 포함되지 않으며, 편집기와 달리 Private 경로는 읽기 전용이며 서버 인증이 필요합니다.
+- 이 메뉴는 원격 접속용 기능이 아닙니다. 개발 서버를 터널·리버스 프록시로 외부에 노출하거나 자료를 `content/`, `dist/`에 복사하지 마세요.
+
 ## 비공개 초안과 검토 자동화
 
 ```sh
