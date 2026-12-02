@@ -82,6 +82,19 @@ unset PRIVATE_PW
 - 개발 서버는 이 Mac의 루프백 주소에서만 열립니다. 메뉴와 자료 URL 모두 공개 `dist/`에 포함되지 않으며, 편집기와 달리 Private 경로는 읽기 전용이며 서버 인증이 필요합니다.
 - 이 메뉴는 원격 접속용 기능이 아닙니다. 개발 서버를 터널·리버스 프록시로 외부에 노출하거나 자료를 `content/`, `dist/`에 복사하지 마세요.
 
+### GitHub Pages의 암호화된 Private 자료
+
+공개 빌드는 `encrypted/interview.json`이 있을 때만 마지막에 **Private** 링크를 추가합니다. 브라우저가 비밀번호로 복호화하며, `PRIVATE_ID`는 사용하지 않습니다. 서버 로그인 기능이 아니므로 누구나 암호화 파일을 내려받아 비밀번호를 추측할 수 있습니다. 다른 곳에 쓰지 않는 길고 무작위인 비밀번호를 사용하세요.
+
+자료를 갱신할 때는 GitHub Actions의 `PRIVATE_PW`와 같은 값(최소 10자)을 zsh에서 입력합니다. 10자를 쓴다면 이름·날짜·단어 조합 대신 비밀번호 관리자가 생성한 무작위 값을 사용하세요.
+
+```zsh
+read -rs 'PRIVATE_PW?GitHub PRIVATE_PW와 같은 값: ' && PRIVATE_PW="$PRIVATE_PW" node scripts/seal-private.mjs
+unset PRIVATE_PW
+```
+
+커밋할 파일은 암호화된 `encrypted/interview.json`뿐입니다. 원본 HTML과 비밀번호는 커밋하지 않습니다. Pages 배포는 Actions의 `PRIVATE_PW`로 암호화 파일을 검증한 후에만 진행됩니다. 비밀번호를 바꿔도 이미 내려받은 파일이나 Git 기록에서 이전 암호화본을 회수할 수는 없습니다.
+
 ## 비공개 초안과 검토 자동화
 
 ```sh

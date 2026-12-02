@@ -10,8 +10,8 @@ const files=new Map([
 ]);
 const menus=/(<nav (?:class="desktop-nav" aria-label="주 메뉴"|aria-label="모바일 메뉴")>[\s\S]*?)(<\/nav>)/g;
 
-export function addPrivateNavigation(html,active=false) {
-  const link='<a href="/private/"'+(active?' aria-current="page"':'')+'>Private</a>';
+export function addPrivateNavigation(html,active=false,href='/private/') {
+  const link='<a href="'+href+'"'+(active?' aria-current="page"':'')+'>Private</a>';
   return html.replace(menus,(_menu,links,closing)=>links+link+closing);
 }
 

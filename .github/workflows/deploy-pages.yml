@@ -28,6 +28,10 @@ jobs:
             node --check "$file"
           done
       - run: npm test
+      - name: Verify encrypted Private bundle before publishing
+        run: node scripts/seal-private.mjs --verify
+        env:
+          PRIVATE_PW: ${{ secrets.PRIVATE_PW }}
       - run: npm run build
         env:
           SITE_URL: ${{ steps.pages.outputs.base_url }}

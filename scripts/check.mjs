@@ -5,18 +5,30 @@ import { root, siteLocation } from './build.mjs';
 import { loadContent } from '../src/content.mjs';
 import { journeys } from '../src/experience.mjs';
 import { assertSocialPng } from '../src/social.mjs';
+import { parsePrivate } from '../src/private-crypto.mjs';
 
 const base=path.join(root,'dist');
 const { prefix, address } = siteLocation();
 async function walk(folder) {const result=[];for(const name of await readdir(folder)){const file=path.join(folder,name);if((await stat(file)).isDirectory())result.push(...await walk(file));else result.push(file);}return result;}
 const files=await walk(base), pages=files.filter(f=>f.endsWith('.html'));let links=0;
 const docs=await loadContent(root,{drafts:true});
+const privatePage=path.join(base,'private','index.html');
+const hasPrivate=pages.includes(privatePage);
+if(hasPrivate){
+  assert.deepEqual((await readdir(path.dirname(privatePage))).sort(),['index.html','interview.json','private-crypto.js','private.css','unlock.js']);
+  parsePrivate(JSON.parse(await readFile(path.join(path.dirname(privatePage),'interview.json'),'utf8')));
+  for(const file of ['sitemap.xml','feed.xml','content-index.json'])assert.doesNotMatch(await readFile(path.join(base,file),'utf8'),/\/private\//);
+}
 for(const page of pages) {
   const html=await readFile(page,'utf8');assert.equal((html.match(/<h1[ >]/g)||[]).length,1,page+': h1');
   assert.match(html,/<html lang="ko">/);assert.match(html,/<title>[^<]+<\/title>/);
   assert(!/undefined|\[object Object\]|TODO|Lorem ipsum/.test(html),page+': placeholder');
   const canonical=/<link rel="canonical" href="([^"]+)">/.exec(html)?.[1];
-  if(page===path.join(base,'404.html'))assert(!canonical,page+': 404 must not be canonical');
+  if(page===privatePage){
+    assert(!canonical,'Private must not be canonical');
+    assert.match(html,/<meta name="robots" content="noindex,nofollow">/);
+  }
+  else if(page===path.join(base,'404.html'))assert(!canonical,page+': 404 must not be canonical');
   else {
     const route=path.relative(base,path.dirname(page)).split(path.sep).filter(Boolean).join('/');
     assert.equal(canonical,`${address}/${route?route+'/':''}`,page+': canonical');
@@ -40,6 +52,6 @@ for(const page of pages) {
   }
 }
 for(const doc of docs.filter(d=>d.draft))assert(!files.includes(path.join(base,doc.href,'index.html')),'draft leakage');
-assert(!files.some(f=>f.includes('studio')||f.includes('content/cases')||f.includes('.trash')),'private source leakage');
-assert.equal(pages.length,docs.filter(d=>!d.draft).length+4+journeys.length);
+assert(!files.some(f=>f.includes('studio')||f.includes('content/cases')||f.includes('.trash')||f.includes('_private')||['interview.html','company.html'].includes(path.basename(f))),'private source leakage');
+assert.equal(pages.length,docs.filter(d=>!d.draft).length+4+journeys.length+(hasPrivate?1:0));
 console.log(`PASS: ${pages.length} pages, ${links} local links/assets, canonical/PNG/JSON-LD, draft exclusion, editor exclusion, Korean metadata.`);

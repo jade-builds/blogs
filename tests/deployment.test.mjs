@@ -85,3 +85,38 @@ test('Public Pages output does not contain the Private menu, route or source eve
     }
   }
 });
+
+test('encrypted Private is last in both menus and ships only authenticated ciphertext',async t=>{
+  const {sealPrivate,openPrivate}=await import('../src/private-crypto.mjs');
+  const folder=await fixture(t);
+  const dir=path.join(folder,'encrypted');
+  await mkdir(dir);
+  const passphrase='Fx7mQz2pR9';
+  const docs={interview:'<html>PRIVATE_TEST_INTERVIEW</html>',company:'<html>PRIVATE_TEST_COMPANY</html>'};
+  await assert.rejects(sealPrivate(docs,passphrase.slice(1)),/10자 이상/);
+  const sealed=await sealPrivate(docs,passphrase);
+  await writeFile(path.join(dir,'interview.json'),JSON.stringify(sealed));
+  await build({projectRoot:folder,siteUrl:'https://example.test/notebook'});
+  const dist=path.join(folder,'dist');
+  const html=await readFile(path.join(dist,'index.html'),'utf8');
+  for(const label of ['주 메뉴','모바일 메뉴']){
+    const nav=new RegExp(`aria-label="${label}">([\\s\\S]*?)</nav>`).exec(html)?.[1];
+    assert(nav.endsWith('<a href="/notebook/private/">Private</a>'));
+  }
+  const locked=await readFile(path.join(dist,'private/index.html'),'utf8');
+  assert.match(locked,/noindex,nofollow/);
+  assert.match(locked,/sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"/);
+  for(const entry of await readdir(dist,{recursive:true,withFileTypes:true})){
+    assert(!['_private','interview.html','company.html'].includes(entry.name));
+    if(entry.isFile()&&/\.(html|xml|js|json|txt)$/i.test(entry.name)){
+      assert.doesNotMatch(await readFile(path.join(entry.parentPath,entry.name),'utf8'),/PRIVATE_TEST_INTERVIEW|PRIVATE_TEST_COMPANY|Fx7mQz2pR9/);
+    }
+  }
+  const published=JSON.parse(await readFile(path.join(dist,'private/interview.json'),'utf8'));
+  assert.deepEqual(await openPrivate(published,passphrase),docs);
+  await assert.rejects(openPrivate(published,'different-fixture-password'));
+  const tampered={...published,ciphertext:(published.ciphertext[0]==='A'?'B':'A')+published.ciphertext.slice(1)};
+  await assert.rejects(openPrivate(tampered,passphrase));
+  await build({projectRoot:folder,localPreview:true});
+  await assert.rejects(stat(path.join(dist,'private')),{code:'ENOENT'});
+});
