@@ -105,7 +105,8 @@ test('encrypted Private is last in both menus and ships only authenticated ciphe
   }
   const locked=await readFile(path.join(dist,'private/index.html'),'utf8');
   assert.match(locked,/noindex,nofollow/);
-  assert.match(locked,/sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"/);
+  assert.match(locked,/id="private-document"/);
+  assert.doesNotMatch(locked,/<iframe\b/);
   for(const entry of await readdir(dist,{recursive:true,withFileTypes:true})){
     assert(!['_private','interview.html','company.html'].includes(entry.name));
     if(entry.isFile()&&/\.(html|xml|js|json|txt)$/i.test(entry.name)){
