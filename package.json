@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "private:password": "node scripts/private-password.mjs",
+    "private:seal": "node scripts/seal-private.mjs",
     "build": "node scripts/build.mjs",
     "social": "node scripts/social-images.mjs",
     "test": "node --test",

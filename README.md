@@ -86,10 +86,18 @@ unset PRIVATE_PW
 
 공개 빌드는 `encrypted/interview.json`이 있을 때만 마지막에 **Private** 링크를 추가합니다. 브라우저가 비밀번호로 복호화하며, `PRIVATE_ID`는 사용하지 않습니다. 서버 로그인 기능이 아니므로 누구나 암호화 파일을 내려받아 비밀번호를 추측할 수 있습니다. 다른 곳에 쓰지 않는 길고 무작위인 비밀번호를 사용하세요.
 
-자료를 갱신할 때는 GitHub Actions의 `PRIVATE_PW`와 같은 값(최소 10자)을 zsh에서 입력합니다. 10자를 쓴다면 이름·날짜·단어 조합 대신 비밀번호 관리자가 생성한 무작위 값을 사용하세요.
+macOS에서 매번 입력하지 않으려면, 최초 한 번 아래 명령을 실행하고 GitHub Actions의 `PRIVATE_PW`와 같은 값(최소 10자)을 입력합니다. `-w`는 명령의 마지막에 두고 비밀번호를 뒤에 붙이지 않습니다. 기존 키체인 항목을 고칠 때만 `-U`를 `-w` 앞에 추가합니다.
 
 ```zsh
-read -rs 'PRIVATE_PW?GitHub PRIVATE_PW와 같은 값: ' && PRIVATE_PW="$PRIVATE_PW" node scripts/seal-private.mjs
+security add-generic-password -a "$(id -un)" -s jade-notebook.github-pages.private-pw -w
+```
+
+이후에는 `npm run private:seal`로 암호화합니다. 키체인이 접근 승인 창을 띄우면 권한을 확인하세요. 이 명령은 파일을 생성할 뿐 Git에 올리거나 배포하지 않습니다.
+
+키체인을 사용하지 않거나 의도적으로 비밀번호를 교체하는 경우에는 `PRIVATE_PW`를 한 번 입력해 실행할 수 있습니다. 10자를 쓴다면 비밀번호 관리자가 생성한 무작위 값을 사용하세요.
+
+```zsh
+read -rs 'PRIVATE_PW?GitHub PRIVATE_PW와 같은 값: ' && PRIVATE_PW="$PRIVATE_PW" npm run private:seal
 unset PRIVATE_PW
 ```
 
