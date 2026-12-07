@@ -12,7 +12,7 @@ const submit=form.querySelector('button');
 let documents;
 let session=0;
 const checks=new Map();
-const elements=new Set('a blockquote br button caption details div h1 h2 h3 header input label li main nav ol p section small span strong summary table tbody td th thead tr ul'.split(' '));
+const elements=new Set('a blockquote br button caption code details div h1 h2 h3 header input label li main nav ol p section small span strong summary table tbody td th thead tr ul'.split(' '));
 const attributes=new Set('aria-label aria-live class data-core data-task for hidden id placeholder role scope'.split(' '));
 let activeFilter;
 let printState;
@@ -28,7 +28,7 @@ function copySafe(node,target) {
   if(tag==='input'&&!['search','checkbox'].includes(node.getAttribute('type')))return;
   const output=document.createElement(tag);
   for(const {name,value} of node.attributes){
-    if(attributes.has(name))output.setAttribute(name,value);
+    if(attributes.has(name)||(tag==='details'&&name==='open'))output.setAttribute(name,value);
     if(tag==='a'&&name==='href'){
       if(localLink(value))output.setAttribute('href',value);
       else if(/^https:\/\//i.test(value)){
@@ -56,7 +56,7 @@ function initStudyView() {
     let shown=0;
     for(const [q,hay] of entries){q.hidden=(core.checked&&!q.hasAttribute('data-core'))||!terms.every(term=>hay.includes(term));if(!q.hidden)shown++;}
     for(const area of areas)area.hidden=![...area.querySelectorAll('.qa')].some(q=>!q.hidden);
-    out.textContent=shown?qas.length+'개 중 '+shown+'개 표시 · 프로젝트 질문과 모의 설계 포함':'일치하는 질문이 없습니다. 검색어나 우선 필터를 바꿔 보세요.';
+    out.textContent=shown?qas.length+'개 중 '+shown+'개 표시 · 지원 자료의 프로젝트만 표시':'일치하는 질문이 없습니다. 검색어나 우선 필터를 바꿔 보세요.';
   };
   activeFilter={query,core,refresh};
   query.addEventListener('input',refresh);
